@@ -29,6 +29,7 @@ app.add_middleware(
 )
 
 MODEL_WEIGHTS = "yolov8s-worldv2.pt"
+INFERENCE_IMAGE_SIZE = 320
 DEER_PROMPTS = (
     "deer", "white-tailed deer", "red deer", "roe deer", "mule deer",
     "fallow deer", "sika deer", "red deer stag", "stag", "doe", "fawn",
@@ -100,7 +101,13 @@ async def detect(
     started = time.perf_counter()
     try:
         model = get_deer_model() if mode == "deer" else get_model()
-        results = model.predict(source=frame, imgsz=640, conf=0.15, verbose=False, device="cpu")
+        results = model.predict(
+            source=frame,
+            imgsz=INFERENCE_IMAGE_SIZE,
+            conf=0.15,
+            verbose=False,
+            device="cpu",
+        )
     except Exception as exc:
         raise HTTPException(
             status_code=503,

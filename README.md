@@ -9,6 +9,7 @@ This version extends the supplied React/Vite camera prototype with a **YOLO-Worl
 - Live frame sampling (about once every 1.2 seconds) and sending frames to the local AI API.
 - YOLO-World inference restricted to people and cows, goats, pigs, deer, sheep, elephants and peacocks.
 - Bounding boxes, class labels, confidence scores and inference time.
+- CPU inference uses a 320-pixel model input to reduce memory use on Render Free; small or distant animals may be harder to detect.
 - Photo upload and one-shot image analysis.
 - Video upload analysis, sampling one frame every 2 seconds and reporting unique detected animal/person labels across the clip.
 - Browser notification beeps for sheep, goat, elephant, peacock, deer and cow detections.
