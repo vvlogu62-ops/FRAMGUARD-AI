@@ -7,11 +7,11 @@ This version extends the supplied React/Vite camera prototype with a **YOLO-Worl
 - Approved FARMGUARD AI dark-green dashboard layout implemented, with the original detection workflow retained.
 - Laptop / USB camera preview using browser camera permission.
 - Live frame sampling (about once every 1.2 seconds) and sending frames to the local AI API.
-- YOLO-World inference using a prompt list of people and common domestic and wild animals, including deer, elk, moose, boar, primates, birds and reptiles.
+- YOLO-World inference restricted to people and cows, goats, pigs, deer, sheep, elephants and peacocks.
 - Bounding boxes, class labels, confidence scores and inference time.
 - Photo upload and one-shot image analysis.
 - Video upload analysis, sampling one frame every 2 seconds and reporting unique detected animal/person labels across the clip.
-- Browser notification beeps for sheep, goat, elephant, bird, deer and cow detections; dog and cat detections stay silent.
+- Browser notification beeps for sheep, goat, elephant, peacock, deer and cow detections.
 - Session detection history.
 - Farm map using the saved device location or manually entered coordinates.
 - Current conditions and daily high/low from Open-Meteo, refreshed every 10 minutes.
@@ -19,7 +19,7 @@ This version extends the supplied React/Vite camera prototype with a **YOLO-Worl
 
 ## Model coverage and video limits
 
-YOLO-World is configured with a broad animal prompt list, including deer and other wildlife. When likely deer lookalikes are detected, the backend runs a focused deer-prompt pass and merges overlapping results as `deer`. Open-vocabulary detection improves coverage beyond COCO's fixed labels, but cannot guarantee detection of every species or animal in every image; results depend on visibility, image quality, and model confidence. It is not a substitute for a validated species-specific model.
+YOLO-World is configured to detect only people and cows, goats, pigs, deer, sheep, elephants and peacocks. Deer aliases are normalized to the `deer` label. Detection is not guaranteed in every image; results depend on visibility, image quality, and model confidence. It is not a substitute for a validated species-specific model.
 
 Video analysis accepts browser-supported video formats up to 2 minutes long. The browser samples one frame every 2 seconds and sends each still frame to the local detection API sequentially. Brief appearances between sampled frames may be missed; the app reports unique labels and their strongest confidence across the sampled frames, not continuous tracking or animal counts.
 

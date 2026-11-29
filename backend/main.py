@@ -32,29 +32,12 @@ MODEL_WEIGHTS = "yolov8s-worldv2.pt"
 DEER_PROMPTS = (
     "deer", "white-tailed deer", "red deer", "roe deer", "mule deer",
     "fallow deer", "sika deer", "red deer stag", "stag", "doe", "fawn",
-    "caribou",
 )
 ANIMAL_CLASSES = (
-    "bird", "cat", "dog", "horse", "sheep", "cow", "elephant", "bear",
-    "zebra", "giraffe", *DEER_PROMPTS, "elk", "moose", "reindeer",
-    "antelope", "gazelle", "wild boar", "pig",
-    "monkey", "macaque", "baboon", "gorilla", "chimpanzee", "fox", "wolf",
-    "coyote", "hyena", "lion", "tiger", "leopard", "cheetah", "rabbit",
-    "hare", "squirrel", "raccoon", "badger", "otter", "beaver", "kangaroo",
-    "koala", "camel", "donkey", "goat", "buffalo", "bison", "yak",
-    "llama", "alpaca", "chicken", "duck", "goose", "turkey", "peacock",
-    "parrot", "eagle", "owl", "hawk", "crow", "pigeon", "swan", "ostrich",
-    "emu", "penguin", "crocodile", "alligator", "snake", "lizard", "turtle",
-    "frog", "toad", "fish", "shark", "dolphin", "whale", "seal", "bat",
-    "rat", "mouse", "bee", "butterfly", "spider",
+    "cow", "goat", "pig", *DEER_PROMPTS, "sheep", "elephant", "peacock",
 )
 DETECTION_CLASSES = ("person", *ANIMAL_CLASSES)
 DEER_ONLY_PROMPTS = DEER_PROMPTS
-DEER_CONFUSION_CLASSES = {
-    "horse", "zebra", "bear", "hyena", "leopard", "antelope", "gazelle",
-    "moose", "elk", "reindeer", "wild boar", "fox", "wolf", "coyote",
-}
-DEER_OVERLAP_CLASSES = DEER_CONFUSION_CLASSES | {"deer"}
 
 
 @lru_cache(maxsize=1)
@@ -153,49 +136,6 @@ async def detect(
                         detections[duplicate_index] = detection
                     continue
             detections.append(detection)
-
-    if mode == "all" and not any(item["class_name"] == "deer" for item in detections):
-        if any(item["class_name"] in DEER_CONFUSION_CLASSES for item in detections):
-            try:
-                deer_model = get_deer_model()
-                deer_results = deer_model.predict(
-                    source=frame, imgsz=640, conf=0.25, verbose=False, device="cpu",
-                )
-            except Exception as exc:
-                raise HTTPException(
-                    status_code=503,
-                    detail=f"Deer-focused detection could not run. Details: {exc}",
-                ) from exc
-            for result in deer_results:
-                if result.boxes is None:
-                    continue
-                for box in result.boxes:
-                    x1, y1, x2, y2 = [float(v) for v in box.xyxy[0].tolist()]
-                    deer_detection = {
-                        "class_name": "deer",
-                        "confidence": float(box.conf.item()),
-                        "x1": max(0.0, min(x1, width)),
-                        "y1": max(0.0, min(y1, height)),
-                        "x2": max(0.0, min(x2, width)),
-                        "y2": max(0.0, min(y2, height)),
-                    }
-                    overlap_indices = [
-                        index for index, existing in enumerate(detections)
-                        if existing["class_name"] in DEER_OVERLAP_CLASSES
-                        and box_iou(existing, deer_detection) >= 0.5
-                    ]
-                    if overlap_indices:
-                        first_index = overlap_indices[0]
-                        detections[first_index] = deer_detection
-                        for index in reversed(overlap_indices[1:]):
-                            detections.pop(index)
-                    else:
-                        if not any(
-                            existing["class_name"] == "person"
-                            and box_iou(existing, deer_detection) >= 0.5
-                            for existing in detections
-                        ):
-                            detections.append(deer_detection)
 
     return {
         "detections": detections,

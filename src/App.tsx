@@ -4,7 +4,7 @@ import { Activity, AlertTriangle, BarChart3, Camera, CameraOff, CheckCircle2, Ch
 const API_BASE = import.meta.env.VITE_API_URL || ''
 const MAX_VIDEO_DURATION_SECONDS = 120
 const VIDEO_SAMPLE_INTERVAL_SECONDS = 2
-const ALERT_ANIMALS = new Set(['sheep', 'goat', 'elephant', 'bird', 'deer', 'cow'])
+const ALERT_ANIMALS = new Set(['sheep', 'goat', 'elephant', 'deer', 'cow', 'peacock'])
 type Detection = { class_name: string; confidence: number; x1: number; y1: number; x2: number; y2: number }
 type DetectionResponse = { detections: Detection[]; image_width: number; image_height: number; model: string; inference_ms: number }
 type Mode = 'live' | 'photo'
