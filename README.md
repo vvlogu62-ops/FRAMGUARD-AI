@@ -68,6 +68,12 @@ Alternatively, double-click `START_AI_BACKEND.bat` from the project root. It exp
 
 The first backend start may take time while packages install. The first detection request downloads `yolov8s-worldv2.pt` automatically (internet required). Keep both frontend and backend terminals running.
 
+## Deploy the backend on Render
+
+The root `render.yaml` defines a Python web service using the free plan, Python 3.11.11, and the backend's requirements. Push the repository to GitHub, then create a Render Blueprint from that repository. Render's free service may sleep when idle and may not have enough memory for PyTorch/YOLO; if it exits or runs out of memory, use a larger plan.
+
+After Render gives the backend a public URL, build the Vite frontend with `VITE_API_URL` set to that URL and redeploy `dist` to Vercel. The Render CORS setting already permits the production Vercel domain and local Vite development origins.
+
 ## Verify the backend
 
 Open `http://127.0.0.1:8000/api/health`. It should return JSON with `"status": "online"`.

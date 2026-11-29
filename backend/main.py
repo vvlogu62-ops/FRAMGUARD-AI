@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import time
 from functools import lru_cache
 from typing import Any, Literal
@@ -11,9 +12,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from ultralytics import YOLOWorld
 
 app = FastAPI(title="FARMGUARD AI Detection API", version="1.0.0")
+allowed_origins = [
+    origin.strip()
+    for origin in os.environ.get(
+        "CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173",
+    ).split(",")
+    if origin.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
