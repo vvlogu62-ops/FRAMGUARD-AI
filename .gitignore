@@ -7,3 +7,4 @@ backend/*.pt
 .env.*
 !.env.example
 *.log
+*.tsbuildinfo

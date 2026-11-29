@@ -1,36 +1,36 @@
 # FARMGUARD AI – Real Animal & Human Detection
 
-This version extends the supplied React/Vite camera prototype with a **real YOLO11n inference backend**.
+This version extends the supplied React/Vite camera prototype with a **YOLO-World open-vocabulary detection backend**.
 
 ## What is implemented
 
 - Approved FARMGUARD AI dark-green dashboard layout implemented, with the original detection workflow retained.
 - Laptop / USB camera preview using browser camera permission.
 - Live frame sampling (about once every 1.2 seconds) and sending frames to the local AI API.
-- YOLO11n inference using the pretrained COCO weights.
-- Person detection plus supported COCO animal classes.
+- YOLO-World inference using a prompt list of people and common domestic and wild animals, including deer, elk, moose, boar, primates, birds and reptiles.
 - Bounding boxes, class labels, confidence scores and inference time.
 - Photo upload and one-shot image analysis.
+- Video upload analysis, sampling one frame every 2 seconds and reporting unique detected animal/person labels across the clip.
+- Browser notification beeps for sheep, goat, elephant, bird, deer and cow detections; dog and cat detections stay silent.
 - Session detection history.
 - Farm map using the saved device location or manually entered coordinates.
 - Current conditions and daily high/low from Open-Meteo, refreshed every 10 minutes.
 - Honest empty state: no detection is shown when the model finds nothing.
 
-## Model class limitation
+## Model coverage and video limits
 
-The pretrained `yolo11n.pt` COCO model supports these classes used by this app:
+YOLO-World is configured with a broad animal prompt list, including deer and other wildlife. When likely deer lookalikes are detected, the backend runs a focused deer-prompt pass and merges overlapping results as `deer`. Open-vocabulary detection improves coverage beyond COCO's fixed labels, but cannot guarantee detection of every species or animal in every image; results depend on visibility, image quality, and model confidence. It is not a substitute for a validated species-specific model.
 
-- Human: `person`
-- Animals: `bird`, `cat`, `dog`, `horse`, `sheep`, `cow`, `elephant`, `bear`, `zebra`, `giraffe`
+Video analysis accepts browser-supported video formats up to 2 minutes long. The browser samples one frame every 2 seconds and sends each still frame to the local detection API sequentially. Brief appearances between sampled frames may be missed; the app reports unique labels and their strongest confidence across the sampled frames, not continuous tracking or animal counts.
 
-**Deer, wild boar and monkey are not classes in this pretrained model.** To detect those reliably, collect suitable labelled farm images and train/fine-tune a custom model. The app intentionally does not pretend the current model supports them.
+Audio alerts use a roughly two-second alternating browser tone rather than external animal-sound files. Click **Test sound** once to enable and verify browser audio; alerts are rate-limited to avoid repeated tones while an animal remains in view. Check browser-tab and system volume if the test is marked ON but remains inaudible.
 
 ## Requirements
 
 - Windows 10/11
 - Node.js 20 or 22 LTS recommended (avoid using an experimental/current Node version for this project)
 - Python 3.11 (recommended for the PyTorch/Ultralytics dependency stack)
-- Internet access for the first Python dependency install and first YOLO weights download
+- Internet access for the first Python dependency install and first YOLO-World weights download
 
 ## Run the frontend
 
@@ -66,7 +66,7 @@ If PowerShell blocks activation, do not change the machine execution policy. Run
 
 Alternatively, double-click `START_AI_BACKEND.bat` from the project root. It expects Python 3.11 to be installed and available as `py -3.11`.
 
-The first backend start may take time while packages install. The first detection request downloads `yolo11n.pt` automatically (internet required). Keep both frontend and backend terminals running.
+The first backend start may take time while packages install. The first detection request downloads `yolov8s-worldv2.pt` automatically (internet required). Keep both frontend and backend terminals running.
 
 ## Verify the backend
 
@@ -78,7 +78,7 @@ Open `http://127.0.0.1:8000/api/health`. It should return JSON with `"status": "
 - Camera access is allowed on `localhost` in modern browsers.
 - Farm location can be set with browser geolocation permission or entered manually; the coordinates are stored in this browser.
 - Map tiles are embedded from OpenStreetMap and weather data is requested from Open-Meteo using the selected coordinates. These services receive the coordinates to provide the requested map and weather.
-- Inference runs on CPU by default; speed depends on the laptop.
+- YOLO-World and its CLIP text encoder run on CPU by default; video analysis time depends on the laptop and the number of sampled frames.
 - The camera preview works without the AI backend; AI detection requires the Python backend to be running.
 - Live preview sends sampled frames to the local backend. It is not a continuous full-FPS video stream.
 - This is a detection prototype, not an identity-recognition or person-tracking system.
