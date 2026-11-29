@@ -3,10 +3,12 @@ from __future__ import annotations
 import os
 import time
 from functools import lru_cache
+from pathlib import Path
 from typing import Any, Literal
 
 import cv2
 import numpy as np
+import torch
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from ultralytics import YOLOWorld
@@ -30,6 +32,7 @@ app.add_middleware(
 
 MODEL_WEIGHTS = "yolov8s-worldv2.pt"
 INFERENCE_IMAGE_SIZE = 320
+TEXT_EMBEDDINGS_PATH = Path(__file__).with_name("text_embeddings.pt")
 DEER_PROMPTS = (
     "deer", "white-tailed deer", "red deer", "roe deer", "mule deer",
     "fallow deer", "sika deer", "red deer stag", "stag", "doe", "fawn",
@@ -41,10 +44,18 @@ DETECTION_CLASSES = ("person", *ANIMAL_CLASSES)
 DEER_ONLY_PROMPTS = DEER_PROMPTS
 
 
+@lru_cache(maxsize=1)
+def get_text_embeddings() -> dict[str, torch.Tensor]:
+    return torch.load(TEXT_EMBEDDINGS_PATH, map_location="cpu", weights_only=True)
+
+
 def create_world_model(classes: tuple[str, ...]) -> YOLOWorld:
     model = YOLOWorld(MODEL_WEIGHTS)
-    model.model.set_classes(list(classes), cache_clip_model=False)
-    model.model.names = list(classes)
+    world_model = model.model
+    embeddings = get_text_embeddings()
+    world_model.txt_feats = torch.stack([embeddings[name] for name in classes]).unsqueeze(0)
+    world_model.model[-1].nc = len(classes)
+    world_model.names = list(classes)
     return model
 
 

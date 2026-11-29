@@ -9,6 +9,7 @@ This version extends the supplied React/Vite camera prototype with a **YOLO-Worl
 - Live frame sampling (about once every 1.2 seconds) and sending frames to the local AI API.
 - YOLO-World inference restricted to people and cows, goats, pigs, deer, sheep, elephants and peacocks.
 - Bounding boxes, class labels, confidence scores and inference time.
+- CLIP text embeddings are generated during the build so the runtime does not load the 338 MB text model.
 - CPU inference uses a 320-pixel model input to reduce memory use on Render Free; small or distant animals may be harder to detect.
 - Photo upload and one-shot image analysis.
 - Video upload analysis, sampling one frame every 2 seconds and reporting unique detected animal/person labels across the clip.
@@ -54,6 +55,7 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
+python build_text_embeddings.py
 python -m uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
@@ -62,12 +64,13 @@ If PowerShell blocks activation, do not change the machine execution policy. Run
 ```powershell
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe build_text_embeddings.py
 .\.venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
 Alternatively, double-click `START_AI_BACKEND.bat` from the project root. It expects Python 3.11 to be installed and available as `py -3.11`.
 
-The first backend start may take time while packages install. The first detection request downloads `yolov8s-worldv2.pt` automatically (internet required). Keep both frontend and backend terminals running.
+The first backend setup may take time while packages and CLIP embeddings are prepared (internet required). The embeddings are saved locally and excluded from Git; the first detection request downloads the YOLO weights. Keep both frontend and backend terminals running.
 
 ## Deploy the backend on Render
 
@@ -85,7 +88,7 @@ Open `http://127.0.0.1:8000/api/health`. It should return JSON with `"status": "
 - Camera access is allowed on `localhost` in modern browsers.
 - Farm location can be set with browser geolocation permission or entered manually; the coordinates are stored in this browser.
 - Map tiles are embedded from OpenStreetMap and weather data is requested from Open-Meteo using the selected coordinates. These services receive the coordinates to provide the requested map and weather.
-- YOLO-World and its CLIP text encoder run on CPU by default; video analysis time depends on the laptop and the number of sampled frames.
+- YOLO-World inference runs on CPU; its CLIP text embeddings are prepared before the service starts. Video analysis time depends on the laptop and the number of sampled frames.
 - The camera preview works without the AI backend; AI detection requires the Python backend to be running.
 - Live preview sends sampled frames to the local backend. It is not a continuous full-FPS video stream.
 - This is a detection prototype, not an identity-recognition or person-tracking system.
