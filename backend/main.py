@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import tempfile
 import time
 from functools import lru_cache
 from pathlib import Path
@@ -26,7 +27,7 @@ allowed_origins = [
     origin.strip()
     for origin in os.environ.get(
         "CORS_ORIGINS",
-        "http://localhost:5173,http://127.0.0.1:5173",
+        "https://farmguard-ai-web.vercel.app,http://localhost:5173,http://127.0.0.1:5173",
     ).split(",")
     if origin.strip()
 ]
@@ -38,8 +39,15 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-MODEL_WEIGHTS = "yolov8s-worldv2.pt"
+MODEL_WEIGHTS_FILENAME = "yolov8s-worldv2.pt"
+LOCAL_MODEL_WEIGHTS = Path(__file__).with_name(MODEL_WEIGHTS_FILENAME)
+MODEL_WEIGHTS = str(
+    LOCAL_MODEL_WEIGHTS
+    if LOCAL_MODEL_WEIGHTS.is_file()
+    else Path(tempfile.gettempdir()) / MODEL_WEIGHTS_FILENAME
+)
 INFERENCE_IMAGE_SIZE = 320
+MAX_IMAGE_BYTES = 4 * 1024 * 1024
 TEXT_EMBEDDINGS_PATH = Path(__file__).with_name("text_embeddings.json")
 DEER_PROMPTS = (
     "deer", "white-tailed deer", "red deer", "roe deer", "mule deer",
@@ -120,7 +128,7 @@ def health() -> dict[str, Any]:
     return {
         "status": "online",
         "model": "YOLO-World v2",
-        "model_weights": MODEL_WEIGHTS,
+        "model_weights": MODEL_WEIGHTS_FILENAME,
         "prompt_classes": len(DETECTION_CLASSES),
         "device": "CPU by default",
     }
@@ -137,8 +145,8 @@ async def detect(
     raw = await file.read()
     if not raw:
         raise HTTPException(status_code=400, detail="The uploaded image is empty.")
-    if len(raw) > 12 * 1024 * 1024:
-        raise HTTPException(status_code=413, detail="Image must be 12 MB or smaller.")
+    if len(raw) > MAX_IMAGE_BYTES:
+        raise HTTPException(status_code=413, detail="Image must be 4 MB or smaller.")
 
     image_array = np.frombuffer(raw, dtype=np.uint8)
     frame = cv2.imdecode(image_array, cv2.IMREAD_COLOR)

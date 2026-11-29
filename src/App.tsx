@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Activity, AlertTriangle, BarChart3, Camera, CameraOff, CheckCircle2, ChevronRight, Clock3, Film, ImagePlus, Leaf, LayoutDashboard, MapPin, PawPrint, ScanLine, Settings as SettingsIcon, Shield, ShieldCheck, Signal, Sprout, Upload, UserRound, Wifi, BatteryFull, CloudSun, History, Info, Video, Bug, Cpu, Volume2, RefreshCw } from 'lucide-react'
 
-const API_BASE = import.meta.env.PROD ? '' : (import.meta.env.VITE_API_URL || '')
+const API_BASE = import.meta.env.VITE_API_URL || ''
+const MAX_API_IMAGE_BYTES = 4 * 1024 * 1024
 const MAX_VIDEO_DURATION_SECONDS = 120
 const VIDEO_SAMPLE_INTERVAL_SECONDS = 2
 const ALERT_ANIMALS = new Set(['sheep', 'goat', 'elephant', 'deer', 'cow', 'peacock'])
@@ -14,6 +15,30 @@ type Coordinates = { lat: number; lon: number }
 type WeatherData = {
   current?: { temperature_2m?: number; relative_humidity_2m?: number; wind_speed_10m?: number; precipitation?: number; weather_code?: number }
   daily?: { temperature_2m_max?: number[]; temperature_2m_min?: number[] }
+}
+async function prepareImageForApi(image: Blob): Promise<Blob> {
+  if (image.size <= MAX_API_IMAGE_BYTES) return image
+
+  const bitmap = await createImageBitmap(image)
+  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(bitmap.width * scale)
+  canvas.height = Math.round(bitmap.height * scale)
+  const context = canvas.getContext('2d')
+  if (!context) {
+    bitmap.close()
+    throw new Error('Could not prepare this image for analysis.')
+  }
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close()
+
+  for (const quality of [0.9, 0.8, 0.7, 0.6]) {
+    const compressed = await new Promise<Blob | null>(resolve =>
+      canvas.toBlob(resolve, 'image/jpeg', quality),
+    )
+    if (compressed && compressed.size <= MAX_API_IMAGE_BYTES) return compressed
+  }
+  throw new Error('This image is too large to upload. Choose a smaller image.')
 }
 function isCoordinates(value: unknown): value is Coordinates {
   if (typeof value !== 'object' || value === null || !('lat' in value) || !('lon' in value)) return false
@@ -69,9 +94,9 @@ export default function App() {
   function resetAlertSession(){activeAlertsRef.current.clear();lastAlertTimeRef.current.clear()}
   async function startCamera(){setStreamError('');prepareAlertAudio();resetAlertSession();if(!navigator.mediaDevices?.getUserMedia){setStreamError('Camera access requires localhost or HTTPS.');return}try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:960},height:{ideal:540}},audio:false});streamRef.current=s;setDetections([]);setAnalysis(null);setCameraOn(true)}catch(e){setStreamError(e instanceof Error?e.message:'Camera permission denied or unavailable.')}}
   const recordDetections = useCallback((items:Detection[])=>{const present=new Set(items.map(d=>d.class_name.toLowerCase().includes('deer')?'deer':d.class_name.toLowerCase()).filter(name=>ALERT_ANIMALS.has(name)));const now=Date.now();for(const animal of present){const last=lastAlertTimeRef.current.get(animal)||0;if(!activeAlertsRef.current.has(animal)&&now-last>15000){playAlertBeep();lastAlertTimeRef.current.set(animal,now)}}activeAlertsRef.current=present;if(!items.length)return;const dateTime=new Date(now);const time=dateTime.toLocaleTimeString();const date=dateTime.toLocaleDateString();setHistory(old=>[...items.map(d=>({name:d.class_name,confidence:d.confidence,time,date,kind:d.class_name==='person'?'human' as const:'animal' as const})),...old].slice(0,500))},[])
-  const analyseBlob = useCallback(async(blob:Blob,saveHistory=true):Promise<DetectionResponse|null>=>{if(requestBusy.current)return null;requestBusy.current=true;try{const f=new FormData();f.append('file',blob,'camera-frame.jpg');const r=await fetch(`${API_BASE}/api/detect`,{method:'POST',body:f});if(!r.ok)throw new Error(`AI request failed (${r.status})`);const result:DetectionResponse=await r.json();setDetections(result.detections);setAnalysis(result);if(saveHistory)recordDetections(result.detections);return result}catch(e){setStreamError(e instanceof Error?e.message:'Could not reach AI backend.');return null}finally{requestBusy.current=false}},[recordDetections])
+  const analyseBlob = useCallback(async(blob:Blob,saveHistory=true):Promise<DetectionResponse|null>=>{if(requestBusy.current)return null;requestBusy.current=true;try{const image=await prepareImageForApi(blob);const f=new FormData();f.append('file',image,'camera-frame.jpg');const r=await fetch(`${API_BASE}/api/detect`,{method:'POST',body:f});if(!r.ok)throw new Error(`AI request failed (${r.status})`);const result:DetectionResponse=await r.json();setDetections(result.detections);setAnalysis(result);if(saveHistory)recordDetections(result.detections);return result}catch(e){setStreamError(e instanceof Error?e.message:'Could not reach AI backend.');return null}finally{requestBusy.current=false}},[recordDetections])
   useEffect(()=>{if(!cameraOn||mode!=='live'||apiStatus!=='online')return;const timer=window.setInterval(()=>{const v=videoRef.current,c=canvasRef.current;if(!v||!c||v.readyState<2||requestBusy.current)return;c.width=v.videoWidth;c.height=v.videoHeight;const ctx=c.getContext('2d');if(!ctx)return;ctx.drawImage(v,0,0,c.width,c.height);c.toBlob(b=>{if(b)void analyseBlob(b)},'image/jpeg',.72)},1200);return()=>window.clearInterval(timer)},[cameraOn,mode,analyseBlob,apiStatus])
-  async function analysePhoto(){if(!photoFile)return;prepareAlertAudio();resetAlertSession();setBusy(true);setStreamError('');try{const f=new FormData();f.append('file',photoFile);const r=await fetch(`${API_BASE}/api/detect`,{method:'POST',body:f});if(!r.ok)throw new Error(`AI request failed (${r.status})`);const result:DetectionResponse=await r.json();setAnalysis(result);setDetections(result.detections);recordDetections(result.detections)}catch(e){setStreamError(e instanceof Error?e.message:'Could not analyse image.')}finally{setBusy(false)}}
+  async function analysePhoto(){if(!photoFile)return;prepareAlertAudio();resetAlertSession();setBusy(true);setStreamError('');try{const image=await prepareImageForApi(photoFile);const f=new FormData();f.append('file',image,photoFile.name);const r=await fetch(`${API_BASE}/api/detect`,{method:'POST',body:f});if(!r.ok)throw new Error(`AI request failed (${r.status})`);const result:DetectionResponse=await r.json();setAnalysis(result);setDetections(result.detections);recordDetections(result.detections)}catch(e){setStreamError(e instanceof Error?e.message:'Could not analyse image.')}finally{setBusy(false)}}
   function handleFile(file?:File){if(!file||!file.type.startsWith('image/'))return;if(photoUrl)URL.revokeObjectURL(photoUrl);setPhotoUrl(URL.createObjectURL(file));setPhotoFile(file);setPhotoName(file.name);setAnalysis(null);setDetections([]);setMode('photo');setPage('photo')}
   function handleVideoFile(file?:File){if(!file)return;if(!file.type.startsWith('video/')){setStreamError('Choose a supported video file.');return}setVideoFile(file);setVideoUrl(URL.createObjectURL(file));setVideoDuration(0);setVideoProgress({current:0,total:0});setDetections([]);setAnalysis(null);setStreamError('');stopCamera();setPage('video')}
   function clearVideo(){setVideoFile(null);setVideoUrl('');setVideoDuration(0);setVideoProgress({current:0,total:0});setDetections([]);setAnalysis(null);setStreamError('')}

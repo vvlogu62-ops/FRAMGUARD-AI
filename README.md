@@ -11,7 +11,7 @@ This version extends the supplied React/Vite camera prototype with a **YOLO-Worl
 - Bounding boxes, class labels, confidence scores and inference time.
 - CLIP text embeddings are generated during the build so the runtime does not load the 338 MB text model.
 - CPU inference runs outside the async web event loop, is serialized to avoid duplicate model memory, and uses one CPU thread.
-- Render's build downloads the YOLO weights so the first live request does not need network access; CPU inference uses a 320-pixel model input, so small or distant animals may be harder to detect.
+- Images are resized/compressed in the browser to stay under Vercel's request-size limit. CPU inference uses a 320-pixel model input, so small or distant animals may be harder to detect.
 - Photo upload and one-shot image analysis.
 - Video upload analysis, sampling one frame every 2 seconds and reporting unique detected animal/person labels across the clip.
 - Browser notification beeps for sheep, goat, elephant, peacock, deer and cow detections.
@@ -71,13 +71,13 @@ If PowerShell blocks activation, do not change the machine execution policy. Run
 
 Alternatively, double-click `START_AI_BACKEND.bat` from the project root. It expects Python 3.11 to be installed and available as `py -3.11`.
 
-The first backend setup may take time while packages and CLIP embeddings are prepared (internet required). The setup generates `text_embeddings.json`; do not commit this generated file. The first local detection request downloads the YOLO weights. Keep both frontend and backend terminals running.
+The first backend setup may take time while packages and CLIP embeddings are prepared (internet required). The generated `text_embeddings.json` is included in the repository so the Vercel function can load it without installing CLIP at runtime. The first local or Vercel detection request downloads the YOLO weights into a temporary directory.
 
-## Deploy the backend on Render
+## Deploy the backend on Vercel
 
-The root `render.yaml` defines a Python web service using the free plan, Python 3.11.11, and the backend's requirements. Its build step prepares CLIP embeddings and downloads YOLO weights before the service starts. Push the repository to GitHub, then create a Render Blueprint from that repository. Render's free service may sleep when idle; its first request after sleep can take longer.
+Create a second Vercel project from this repository for the Python backend, set its **Root Directory** to `backend`, and deploy. Vercel detects the FastAPI application in `main.py`, uses Python 3.12 from `.python-version`, and reads the backend's `requirements.txt`.
 
-The Vercel deployment serves the Vite frontend and rewrites `/api/*` requests to the Render backend. The model inference still runs on Render; Vercel is only an API gateway because this PyTorch model is too large for a reliable Vercel serverless deployment. The Render CORS setting also permits the production Vercel domain and local Vite development origins.
+Set `CORS_ORIGINS` on the backend project to `https://farmguard-ai-web.vercel.app,http://localhost:5173,http://127.0.0.1:5173`. Set `VITE_API_URL` on the existing frontend project to the backend project's Vercel URL, then redeploy the frontend. The backend uses Vercel Functions with a 300-second maximum duration and a 4 MB image limit; larger photos are resized/compressed by the browser before upload.
 
 ## Verify the backend
 
