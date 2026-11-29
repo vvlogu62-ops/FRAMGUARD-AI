@@ -70,7 +70,7 @@ If PowerShell blocks activation, do not change the machine execution policy. Run
 
 Alternatively, double-click `START_AI_BACKEND.bat` from the project root. It expects Python 3.11 to be installed and available as `py -3.11`.
 
-The first backend setup may take time while packages and CLIP embeddings are prepared (internet required). The embeddings are saved locally and excluded from Git; the first detection request downloads the YOLO weights. Keep both frontend and backend terminals running.
+The first backend setup may take time while packages and CLIP embeddings are prepared (internet required). The setup generates `text_embeddings.json`; do not commit this generated file. The first detection request downloads the YOLO weights. Keep both frontend and backend terminals running.
 
 ## Deploy the backend on Render
 

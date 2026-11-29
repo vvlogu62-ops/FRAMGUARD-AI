@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 import torch
 from ultralytics.nn.text_model import build_text_model
 
@@ -13,10 +15,12 @@ def build_text_embeddings() -> None:
         tokens = text_model.tokenize(list(prompts))
         features = text_model.encode_text(tokens).detach().cpu()
 
-    torch.save(
-        {prompt: features[index] for index, prompt in enumerate(prompts)},
-        TEXT_EMBEDDINGS_PATH,
-    )
+    with TEXT_EMBEDDINGS_PATH.open("w", encoding="utf-8") as embeddings_file:
+        json.dump(
+            {prompt: features[index].tolist() for index, prompt in enumerate(prompts)},
+            embeddings_file,
+        )
+    print(f"Saved text embeddings for {len(prompts)} prompts.")
 
 
 if __name__ == "__main__":

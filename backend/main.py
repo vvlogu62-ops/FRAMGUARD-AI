@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import time
 from functools import lru_cache
@@ -32,7 +33,7 @@ app.add_middleware(
 
 MODEL_WEIGHTS = "yolov8s-worldv2.pt"
 INFERENCE_IMAGE_SIZE = 320
-TEXT_EMBEDDINGS_PATH = Path(__file__).with_name("text_embeddings.pt")
+TEXT_EMBEDDINGS_PATH = Path(__file__).with_name("text_embeddings.json")
 DEER_PROMPTS = (
     "deer", "white-tailed deer", "red deer", "roe deer", "mule deer",
     "fallow deer", "sika deer", "red deer stag", "stag", "doe", "fawn",
@@ -46,7 +47,12 @@ DEER_ONLY_PROMPTS = DEER_PROMPTS
 
 @lru_cache(maxsize=1)
 def get_text_embeddings() -> dict[str, torch.Tensor]:
-    return torch.load(TEXT_EMBEDDINGS_PATH, map_location="cpu", weights_only=True)
+    with TEXT_EMBEDDINGS_PATH.open(encoding="utf-8") as embeddings_file:
+        embeddings: dict[str, list[float]] = json.load(embeddings_file)
+    return {
+        prompt: torch.tensor(features, dtype=torch.float32)
+        for prompt, features in embeddings.items()
+    }
 
 
 def create_world_model(classes: tuple[str, ...]) -> YOLOWorld:
