@@ -1,7 +1,6 @@
 fastapi==0.115.12
 uvicorn[standard]==0.34.2
-ultralytics==8.3.161
-clip @ git+https://github.com/ultralytics/CLIP.git@7ffa84b3bfa40c42ecc1c77147a855e69cb2dd40
+onnxruntime==1.23.2
 opencv-python-headless==4.11.0.86
 python-multipart==0.0.20
 numpy>=1.26,<2.3

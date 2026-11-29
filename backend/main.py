@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import json
 import logging
 import os
-import tempfile
 import time
 from functools import lru_cache
 from pathlib import Path
@@ -12,15 +10,12 @@ from typing import Any, Literal
 
 import cv2
 import numpy as np
-import torch
+import onnxruntime as ort
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.concurrency import run_in_threadpool
-from ultralytics import YOLOWorld
 
-torch.set_num_threads(1)
 cv2.setNumThreads(1)
-
 app = FastAPI(title="FARMGUARD AI Detection API", version="1.0.0")
 logger = logging.getLogger(__name__)
 allowed_origins = [
@@ -39,13 +34,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-MODEL_WEIGHTS_FILENAME = "yolov8s-worldv2.pt"
-LOCAL_MODEL_WEIGHTS = Path(__file__).with_name(MODEL_WEIGHTS_FILENAME)
-MODEL_WEIGHTS = str(
-    LOCAL_MODEL_WEIGHTS
-    if LOCAL_MODEL_WEIGHTS.is_file()
-    else Path(tempfile.gettempdir()) / MODEL_WEIGHTS_FILENAME
-)
+MODEL_FILENAME = "yolov8s-worldv2.onnx"
+MODEL_PATH = Path(__file__).with_name(MODEL_FILENAME)
 INFERENCE_IMAGE_SIZE = 320
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
 TEXT_EMBEDDINGS_PATH = Path(__file__).with_name("text_embeddings.json")
@@ -63,52 +53,86 @@ _INFERENCE_LOCK = Lock()
 
 
 @lru_cache(maxsize=1)
-def get_text_embeddings() -> dict[str, torch.Tensor]:
-    with TEXT_EMBEDDINGS_PATH.open(encoding="utf-8") as embeddings_file:
-        embeddings: dict[str, list[float]] = json.load(embeddings_file)
-    return {
-        prompt: torch.tensor(features, dtype=torch.float32)
-        for prompt, features in embeddings.items()
-    }
+def get_onnx_session() -> ort.InferenceSession:
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 1
+    options.inter_op_num_threads = 1
+    return ort.InferenceSession(
+        str(MODEL_PATH),
+        sess_options=options,
+        providers=["CPUExecutionProvider"],
+    )
 
 
-def create_world_model(classes: tuple[str, ...]) -> YOLOWorld:
-    model = YOLOWorld(MODEL_WEIGHTS)
-    world_model = model.model
-    embeddings = get_text_embeddings()
-    world_model.txt_feats = torch.stack([embeddings[name] for name in classes]).unsqueeze(0)
-    world_model.model[-1].nc = len(classes)
-    world_model.names = list(classes)
-    return model
+def prepare_model_input(
+    frame: np.ndarray,
+) -> tuple[np.ndarray, float, int, int]:
+    height, width = frame.shape[:2]
+    scale = min(INFERENCE_IMAGE_SIZE / height, INFERENCE_IMAGE_SIZE / width)
+    resized_width = round(width * scale)
+    resized_height = round(height * scale)
+    horizontal_padding = (INFERENCE_IMAGE_SIZE - resized_width) / 2
+    vertical_padding = (INFERENCE_IMAGE_SIZE - resized_height) / 2
+    left = round(horizontal_padding - 0.1)
+    right = round(horizontal_padding + 0.1)
+    top = round(vertical_padding - 0.1)
+    bottom = round(vertical_padding + 0.1)
 
-
-@lru_cache(maxsize=1)
-def get_model() -> YOLOWorld:
-    return create_world_model(DETECTION_CLASSES)
+    resized = cv2.resize(
+        frame,
+        (resized_width, resized_height),
+        interpolation=cv2.INTER_LINEAR,
+    )
+    padded = cv2.copyMakeBorder(
+        resized,
+        top,
+        bottom,
+        left,
+        right,
+        cv2.BORDER_CONSTANT,
+        value=(114, 114, 114),
+    )
+    tensor = np.ascontiguousarray(
+        padded[:, :, ::-1].transpose(2, 0, 1)[None],
+        dtype=np.float32,
+    ) / 255.0
+    return tensor, scale, left, top
 
 
 def run_inference(
     frame: np.ndarray,
     mode: Literal["all", "deer"],
-) -> tuple[tuple[str, ...], Any]:
-    classes = DEER_ONLY_PROMPTS if mode == "deer" else DETECTION_CLASSES
+) -> list[tuple[str, float, float, float, float, float]]:
+    model_input, scale, pad_x, pad_y = prepare_model_input(frame)
     with _INFERENCE_LOCK:
-        model = get_model()
-        world_model = model.model
-        embeddings = get_text_embeddings()
-        world_model.txt_feats = torch.stack(
-            [embeddings[name] for name in classes]
-        ).unsqueeze(0)
-        world_model.model[-1].nc = len(classes)
-        world_model.names = list(classes)
-        results = model.predict(
-            source=frame,
-            imgsz=INFERENCE_IMAGE_SIZE,
-            conf=0.15,
-            verbose=False,
-            device="cpu",
+        session = get_onnx_session()
+        predictions = session.run(
+            None,
+            {session.get_inputs()[0].name: model_input},
+        )[0][0]
+
+    detections = []
+    for x1, y1, x2, y2, confidence, class_id in predictions:
+        if confidence < 0.15:
+            continue
+        class_index = int(class_id)
+        if not 0 <= class_index < len(DETECTION_CLASSES):
+            continue
+        class_name = DETECTION_CLASSES[class_index]
+        if mode == "deer" and class_name not in DEER_PROMPTS:
+            continue
+
+        detections.append(
+            (
+                "deer" if class_name in DEER_PROMPTS else class_name,
+                float(confidence),
+                max(0.0, min((float(x1) - pad_x) / scale, frame.shape[1])),
+                max(0.0, min((float(y1) - pad_y) / scale, frame.shape[0])),
+                max(0.0, min((float(x2) - pad_x) / scale, frame.shape[1])),
+                max(0.0, min((float(y2) - pad_y) / scale, frame.shape[0])),
+            )
         )
-    return classes, results
+    return detections
 
 
 def box_iou(first: dict[str, Any], second: dict[str, Any]) -> float:
@@ -128,7 +152,7 @@ def health() -> dict[str, Any]:
     return {
         "status": "online",
         "model": "YOLO-World v2",
-        "model_weights": MODEL_WEIGHTS_FILENAME,
+        "model_weights": MODEL_FILENAME,
         "prompt_classes": len(DETECTION_CLASSES),
         "device": "CPU by default",
     }
@@ -156,7 +180,7 @@ async def detect(
     height, width = frame.shape[:2]
     started = time.perf_counter()
     try:
-        class_names, results = await run_in_threadpool(run_inference, frame, mode)
+        inference_detections = await run_in_threadpool(run_inference, frame, mode)
     except Exception as exc:
         logger.exception("AI model inference failed.")
         raise HTTPException(
@@ -165,34 +189,26 @@ async def detect(
         ) from exc
 
     detections: list[dict[str, Any]] = []
-    for result in results:
-        if result.boxes is None:
-            continue
-        for box in result.boxes:
-            class_id = int(box.cls.item())
-            class_name = class_names[class_id].lower()
-            if class_name not in DETECTION_CLASSES:
+    for class_name, confidence, x1, y1, x2, y2 in inference_detections:
+        detection = {
+            "class_name": class_name,
+            "confidence": confidence,
+            "x1": max(0.0, min(x1, width)),
+            "y1": max(0.0, min(y1, height)),
+            "x2": max(0.0, min(x2, width)),
+            "y2": max(0.0, min(y2, height)),
+        }
+        if detection["class_name"] == "deer":
+            duplicate_index = next(
+                (index for index, existing in enumerate(detections)
+                 if existing["class_name"] == "deer" and box_iou(existing, detection) >= 0.5),
+                None,
+            )
+            if duplicate_index is not None:
+                if detection["confidence"] > detections[duplicate_index]["confidence"]:
+                    detections[duplicate_index] = detection
                 continue
-            x1, y1, x2, y2 = [float(v) for v in box.xyxy[0].tolist()]
-            detection = {
-                "class_name": "deer" if class_name in DEER_PROMPTS else class_name,
-                "confidence": float(box.conf.item()),
-                "x1": max(0.0, min(x1, width)),
-                "y1": max(0.0, min(y1, height)),
-                "x2": max(0.0, min(x2, width)),
-                "y2": max(0.0, min(y2, height)),
-            }
-            if detection["class_name"] == "deer":
-                duplicate_index = next(
-                    (index for index, existing in enumerate(detections)
-                     if existing["class_name"] == "deer" and box_iou(existing, detection) >= 0.5),
-                    None,
-                )
-                if duplicate_index is not None:
-                    if detection["confidence"] > detections[duplicate_index]["confidence"]:
-                        detections[duplicate_index] = detection
-                    continue
-            detections.append(detection)
+        detections.append(detection)
 
     return {
         "detections": detections,
