@@ -75,7 +75,7 @@ The backend uses the committed `yolov8s-worldv2.onnx` model and does not downloa
 
 Create a second Vercel project from this repository for the Python backend, set its **Root Directory** to `backend`, and deploy. Vercel detects the FastAPI application in `main.py`, uses Python 3.12 from `.python-version`, and reads the backend's `requirements.txt`. The ONNX model is included in the function bundle; PyTorch and CLIP are not installed in production.
 
-Set `CORS_ORIGINS` on the backend project to `https://farmguard-ai-web.vercel.app,http://localhost:5173,http://127.0.0.1:5173`. Set `VITE_API_URL` on the existing frontend project to the backend project's Vercel URL, then redeploy the frontend. The backend uses Vercel Functions with a 300-second maximum duration and a 4 MB image limit; larger photos are resized/compressed by the browser before upload.
+Set `CORS_ORIGINS` on the backend project to `https://farmguard-ai-web.vercel.app,http://localhost:5173,http://127.0.0.1:5173`. The production frontend calls `https://farmguard-ai-backend.vercel.app` directly; local development can override the API with `VITE_API_URL`. Pushing to `main` redeploys both Vercel projects. The backend uses Vercel Functions with a 300-second maximum duration and a 4 MB image limit; larger photos are resized/compressed by the browser before upload.
 
 ## Verify the backend
 

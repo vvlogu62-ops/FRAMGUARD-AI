@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Activity, AlertTriangle, BarChart3, Camera, CameraOff, CheckCircle2, ChevronRight, Clock3, Film, ImagePlus, Leaf, LayoutDashboard, MapPin, PawPrint, ScanLine, Settings as SettingsIcon, Shield, ShieldCheck, Signal, Sprout, Upload, UserRound, Wifi, BatteryFull, CloudSun, History, Info, Video, Bug, Cpu, Volume2, RefreshCw } from 'lucide-react'
 
-const API_BASE = import.meta.env.VITE_API_URL || ''
+const API_BASE = import.meta.env.PROD
+  ? 'https://farmguard-ai-backend.vercel.app'
+  : (import.meta.env.VITE_API_URL || '')
 const MAX_API_IMAGE_BYTES = 4 * 1024 * 1024
 const MAX_VIDEO_DURATION_SECONDS = 120
 const VIDEO_SAMPLE_INTERVAL_SECONDS = 2
