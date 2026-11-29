@@ -41,18 +41,21 @@ DETECTION_CLASSES = ("person", *ANIMAL_CLASSES)
 DEER_ONLY_PROMPTS = DEER_PROMPTS
 
 
+def create_world_model(classes: tuple[str, ...]) -> YOLOWorld:
+    model = YOLOWorld(MODEL_WEIGHTS)
+    model.model.set_classes(list(classes), cache_clip_model=False)
+    model.model.names = list(classes)
+    return model
+
+
 @lru_cache(maxsize=1)
 def get_model() -> YOLOWorld:
-    model = YOLOWorld(MODEL_WEIGHTS)
-    model.set_classes(list(DETECTION_CLASSES))
-    return model
+    return create_world_model(DETECTION_CLASSES)
 
 
 @lru_cache(maxsize=1)
 def get_deer_model() -> YOLOWorld:
-    model = YOLOWorld(MODEL_WEIGHTS)
-    model.set_classes(list(DEER_ONLY_PROMPTS))
-    return model
+    return create_world_model(DEER_ONLY_PROMPTS)
 
 
 def box_iou(first: dict[str, Any], second: dict[str, Any]) -> float:
