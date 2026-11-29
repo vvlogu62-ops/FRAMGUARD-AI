@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import time
 from functools import lru_cache
 from pathlib import Path
+from threading import Lock
 from typing import Any, Literal
 
 import cv2
@@ -12,9 +14,14 @@ import numpy as np
 import torch
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
 from ultralytics import YOLOWorld
 
+torch.set_num_threads(1)
+cv2.setNumThreads(1)
+
 app = FastAPI(title="FARMGUARD AI Detection API", version="1.0.0")
+logger = logging.getLogger(__name__)
 allowed_origins = [
     origin.strip()
     for origin in os.environ.get(
@@ -44,6 +51,8 @@ ANIMAL_CLASSES = (
 DETECTION_CLASSES = ("person", *ANIMAL_CLASSES)
 DEER_ONLY_PROMPTS = DEER_PROMPTS
 
+_INFERENCE_LOCK = Lock()
+
 
 @lru_cache(maxsize=1)
 def get_text_embeddings() -> dict[str, torch.Tensor]:
@@ -70,9 +79,28 @@ def get_model() -> YOLOWorld:
     return create_world_model(DETECTION_CLASSES)
 
 
-@lru_cache(maxsize=1)
-def get_deer_model() -> YOLOWorld:
-    return create_world_model(DEER_ONLY_PROMPTS)
+def run_inference(
+    frame: np.ndarray,
+    mode: Literal["all", "deer"],
+) -> tuple[tuple[str, ...], Any]:
+    classes = DEER_ONLY_PROMPTS if mode == "deer" else DETECTION_CLASSES
+    with _INFERENCE_LOCK:
+        model = get_model()
+        world_model = model.model
+        embeddings = get_text_embeddings()
+        world_model.txt_feats = torch.stack(
+            [embeddings[name] for name in classes]
+        ).unsqueeze(0)
+        world_model.model[-1].nc = len(classes)
+        world_model.names = list(classes)
+        results = model.predict(
+            source=frame,
+            imgsz=INFERENCE_IMAGE_SIZE,
+            conf=0.15,
+            verbose=False,
+            device="cpu",
+        )
+    return classes, results
 
 
 def box_iou(first: dict[str, Any], second: dict[str, Any]) -> float:
@@ -120,18 +148,12 @@ async def detect(
     height, width = frame.shape[:2]
     started = time.perf_counter()
     try:
-        model = get_deer_model() if mode == "deer" else get_model()
-        results = model.predict(
-            source=frame,
-            imgsz=INFERENCE_IMAGE_SIZE,
-            conf=0.15,
-            verbose=False,
-            device="cpu",
-        )
+        class_names, results = await run_in_threadpool(run_inference, frame, mode)
     except Exception as exc:
+        logger.exception("AI model inference failed.")
         raise HTTPException(
             status_code=503,
-            detail=f"AI model could not start. Check internet access for the first weights download. Details: {exc}",
+            detail=f"AI model inference failed. Details: {exc}",
         ) from exc
 
     detections: list[dict[str, Any]] = []
@@ -140,7 +162,7 @@ async def detect(
             continue
         for box in result.boxes:
             class_id = int(box.cls.item())
-            class_name = str(model.names[class_id]).lower()
+            class_name = class_names[class_id].lower()
             if class_name not in DETECTION_CLASSES:
                 continue
             x1, y1, x2, y2 = [float(v) for v in box.xyxy[0].tolist()]

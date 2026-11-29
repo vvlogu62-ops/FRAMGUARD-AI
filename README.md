@@ -10,7 +10,8 @@ This version extends the supplied React/Vite camera prototype with a **YOLO-Worl
 - YOLO-World inference restricted to people and cows, goats, pigs, deer, sheep, elephants and peacocks.
 - Bounding boxes, class labels, confidence scores and inference time.
 - CLIP text embeddings are generated during the build so the runtime does not load the 338 MB text model.
-- CPU inference uses a 320-pixel model input to reduce memory use on Render Free; small or distant animals may be harder to detect.
+- CPU inference runs outside the async web event loop, is serialized to avoid duplicate model memory, and uses one CPU thread.
+- Render's build downloads the YOLO weights so the first live request does not need network access; CPU inference uses a 320-pixel model input, so small or distant animals may be harder to detect.
 - Photo upload and one-shot image analysis.
 - Video upload analysis, sampling one frame every 2 seconds and reporting unique detected animal/person labels across the clip.
 - Browser notification beeps for sheep, goat, elephant, peacock, deer and cow detections.
@@ -70,13 +71,13 @@ If PowerShell blocks activation, do not change the machine execution policy. Run
 
 Alternatively, double-click `START_AI_BACKEND.bat` from the project root. It expects Python 3.11 to be installed and available as `py -3.11`.
 
-The first backend setup may take time while packages and CLIP embeddings are prepared (internet required). The setup generates `text_embeddings.json`; do not commit this generated file. The first detection request downloads the YOLO weights. Keep both frontend and backend terminals running.
+The first backend setup may take time while packages and CLIP embeddings are prepared (internet required). The setup generates `text_embeddings.json`; do not commit this generated file. The first local detection request downloads the YOLO weights. Keep both frontend and backend terminals running.
 
 ## Deploy the backend on Render
 
-The root `render.yaml` defines a Python web service using the free plan, Python 3.11.11, and the backend's requirements. Push the repository to GitHub, then create a Render Blueprint from that repository. Render's free service may sleep when idle and may not have enough memory for PyTorch/YOLO; if it exits or runs out of memory, use a larger plan.
+The root `render.yaml` defines a Python web service using the free plan, Python 3.11.11, and the backend's requirements. Its build step prepares CLIP embeddings and downloads YOLO weights before the service starts. Push the repository to GitHub, then create a Render Blueprint from that repository. Render's free service may sleep when idle; its first request after sleep can take longer.
 
-After Render gives the backend a public URL, build the Vite frontend with `VITE_API_URL` set to that URL and redeploy `dist` to Vercel. The Render CORS setting already permits the production Vercel domain and local Vite development origins.
+The Vercel deployment serves the Vite frontend and rewrites `/api/*` requests to the Render backend. The model inference still runs on Render; Vercel is only an API gateway because this PyTorch model is too large for a reliable Vercel serverless deployment. The Render CORS setting also permits the production Vercel domain and local Vite development origins.
 
 ## Verify the backend
 

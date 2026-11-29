@@ -4,7 +4,7 @@ services:
     runtime: python
     plan: free
     rootDir: backend
-    buildCommand: pip install --no-cache-dir -r requirements.txt && python build_text_embeddings.py
+    buildCommand: pip install --no-cache-dir -r requirements.txt && python build_text_embeddings.py && python -c "from ultralytics import YOLOWorld; YOLOWorld('yolov8s-worldv2.pt')"
     startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/health
     envVars:
