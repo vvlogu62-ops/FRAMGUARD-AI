@@ -22,7 +22,7 @@ This version extends the supplied React/Vite camera prototype with a **YOLO-Worl
 
 ## Model coverage and video limits
 
-YOLO-World is configured to detect only people and cows, goats, pigs, deer, sheep, elephants and peacocks. Deer aliases are normalized to the `deer` label. Detection is not guaranteed in every image; results depend on visibility, image quality, and model confidence. It is not a substitute for a validated species-specific model.
+YOLO-World is configured to detect only people and cows, goats, pigs, deer, sheep, elephants and peacocks. Goat prompt variants are combined under the `goat` label, and deer aliases are normalized to `deer`. Detection is not guaranteed in every image; results depend on visibility, image quality, and model confidence. It is not a substitute for a validated species-specific model.
 
 Video analysis accepts browser-supported video formats up to 2 minutes long. The browser samples one frame every 2 seconds and sends each still frame to the local detection API sequentially. Brief appearances between sampled frames may be missed; the app reports unique labels and their strongest confidence across the sampled frames, not continuous tracking or animal counts.
 

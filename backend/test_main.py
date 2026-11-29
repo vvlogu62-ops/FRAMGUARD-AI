@@ -89,8 +89,9 @@ class OnnxInferenceTests(unittest.TestCase):
         predictions = np.array(
             [
                 [10, 20, 30, 40, 0.9, 0],
-                [20, 10, 40, 30, 0.8, 4],
-                [5, 5, 10, 10, 0.7, 2],
+                [20, 10, 40, 30, 0.8, main.DETECTION_CLASSES.index("deer")],
+                [5, 5, 10, 10, 0.7, main.DETECTION_CLASSES.index("goat")],
+                [6, 6, 11, 11, 0.75, main.DETECTION_CLASSES.index("domestic goat")],
                 [0, 0, 0, 0, 0, 0],
             ],
             dtype=np.float32,
@@ -104,12 +105,33 @@ class OnnxInferenceTests(unittest.TestCase):
 
         self.assertEqual(
             [detection[0] for detection in all_detections],
-            ["person", "deer", "goat"],
+            ["person", "deer", "goat", "goat"],
         )
         self.assertEqual([detection[0] for detection in deer_detections], ["deer"])
         self.assertEqual(deer_detections[0][2:], (2.0, 1.0, 4.0, 3.0))
         self.assertIsNotNone(session.inputs)
         self.assertEqual(session.inputs["images"].shape, (1, 3, 320, 320))
+
+    def test_detect_merges_overlapping_goat_prompt_aliases(self) -> None:
+        image = np.zeros((32, 32, 3), dtype=np.uint8)
+        encoded, image_bytes = cv2.imencode(".png", image)
+        self.assertTrue(encoded)
+        upload = UploadFile(
+            file=BytesIO(image_bytes.tobytes()),
+            filename="goat.png",
+            headers=Headers({"content-type": "image/png"}),
+        )
+        goat_detections = [
+            ("goat", 0.7, 2.0, 2.0, 20.0, 20.0),
+            ("goat", 0.85, 3.0, 3.0, 21.0, 21.0),
+        ]
+
+        with patch.object(main, "run_inference", return_value=goat_detections):
+            result = asyncio.run(main.detect(file=upload, mode="all"))
+
+        self.assertEqual(len(result["detections"]), 1)
+        self.assertEqual(result["detections"][0]["class_name"], "goat")
+        self.assertEqual(result["detections"][0]["confidence"], 0.85)
 
 
 if __name__ == "__main__":

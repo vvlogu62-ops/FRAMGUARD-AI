@@ -43,11 +43,13 @@ DEER_PROMPTS = (
     "deer", "white-tailed deer", "red deer", "roe deer", "mule deer",
     "fallow deer", "sika deer", "red deer stag", "stag", "doe", "fawn",
 )
+GOAT_PROMPTS = ("goat", "domestic goat", "billy goat", "nanny goat", "goat kid")
 ANIMAL_CLASSES = (
-    "cow", "goat", "pig", *DEER_PROMPTS, "sheep", "elephant", "peacock",
+    "cow", *GOAT_PROMPTS, "pig", *DEER_PROMPTS, "sheep", "elephant", "peacock",
 )
 DETECTION_CLASSES = ("person", *ANIMAL_CLASSES)
 DEER_ONLY_PROMPTS = DEER_PROMPTS
+PROMPT_LABELS = {prompt: "goat" for prompt in GOAT_PROMPTS}
 
 _INFERENCE_LOCK = Lock()
 
@@ -124,7 +126,7 @@ def run_inference(
 
         detections.append(
             (
-                "deer" if class_name in DEER_PROMPTS else class_name,
+                "deer" if class_name in DEER_PROMPTS else PROMPT_LABELS.get(class_name, class_name),
                 float(confidence),
                 max(0.0, min((float(x1) - pad_x) / scale, frame.shape[1])),
                 max(0.0, min((float(y1) - pad_y) / scale, frame.shape[0])),
@@ -198,10 +200,11 @@ async def detect(
             "x2": max(0.0, min(x2, width)),
             "y2": max(0.0, min(y2, height)),
         }
-        if detection["class_name"] == "deer":
+        if detection["class_name"] in {"deer", "goat"}:
             duplicate_index = next(
                 (index for index, existing in enumerate(detections)
-                 if existing["class_name"] == "deer" and box_iou(existing, detection) >= 0.5),
+                 if existing["class_name"] == detection["class_name"]
+                 and box_iou(existing, detection) >= 0.5),
                 None,
             )
             if duplicate_index is not None:
